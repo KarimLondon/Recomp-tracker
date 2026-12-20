@@ -739,7 +739,7 @@ async function claudeReview(k){
   return r.content.filter(b=>b.type==="text").map(b=>b.text).join("").trim();
 }
 function reviewView(k){
-  const R=dayReview(k),d=dayOf(k),r=d.retro||{},late=k<today()||new Date().getHours()>=18,h=hits(k),n=Object.values(h).filter(Boolean).length;
+  const R=dayReview(k),d=dayOf(k),r=d.retro||{},late=k<today()||new Date().getHours()>=20,h=hits(k),n=Object.values(h).filter(Boolean).length;
   return`<details class="card review" ${late||UI.revOpen?"open":""} id="rv"><summary>End-of-day review · ${n} of ${Object.keys(h).length} hit</summary>
     ${R.wins.length?`<h3>What went well</h3><ul class="list">${R.wins.map(w=>`<li><span>✓ ${esc(w)}</span></li>`).join("")}</ul>`:""}
     ${R.fix.length?`<h3 style="margin-top:12px">Do better next time</h3><ul class="list tips">${R.fix.map(f=>`<li><span><b>${esc(f.t)}.</b> ${esc(f.tip)}</span></li>`).join("")}</ul>`:`<p>Every target hit. Do it again tomorrow.</p>`}
