@@ -89,6 +89,8 @@ textarea{width:100%;font:14px Inter,sans-serif;border-radius:12px;border:1px sol
 #phf:focus-visible+.upl,.upl:focus-within{outline:3px solid var(--acc)}
 .sw{display:flex;flex-wrap:wrap;gap:8px}.sw button{display:flex;align-items:center;gap:8px;font-size:14px;padding:0 12px}
 .sw i{width:18px;height:18px;border-radius:50%;display:inline-block;border:1px solid rgba(0,0,0,.15)}
+.est{margin-top:12px;border-top:1px solid var(--line);padding-top:4px}
+.g3b{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto;gap:8px;align-items:end}
 .hide{display:none}
 @media(prefers-reduced-motion:no-preference){.bar i{transition:width .3s}}
 </style>
@@ -177,7 +179,7 @@ const monday=k=>{const d=parse(k);const w=(d.getDay()+6)%7;d.setDate(d.getDate()
 
 // ---------- state ----------
 let S={profile:null,days:{},workouts:{},plan:null,dis:{}};
-let UI={tab:"today",day:today(),draft:null,food:{n:"",k:"",p:""},edit:0};
+let UI={tab:"today",day:today(),draft:null,food:{t:""},edit:0,est:null,busy:0};
 let pendingRender=false;
 try{const c=JSON.parse(localStorage.getItem(LS)||"null");if(c)S=Object.assign(S,c)}catch(e){}
 const save=()=>{try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){toast("Couldn't save: phone storage is full.")}};
@@ -333,11 +335,11 @@ function rToday(){
     <p class="mut" style="margin:4px 0 0">${tt.k?(left>=0?`${left.toLocaleString()} kcal left`:`${(-left).toLocaleString()} kcal over`)+" · ":""}${pl>0?`${pl} g protein to go`:"Protein done"}${t.gym?" · eat most carbs around training":""}</p>
   </div>
   <h2>Log food</h2>
-  <form id="ff" class="card"><div class="g3">
-    <div><label for="fn">Food</label><input id="fn" placeholder="Chicken & rice" value="${esc(UI.food.n)}" autocomplete="off"></div>
-    <div><label for="fk">kcal</label><input id="fk" inputmode="numeric" value="${esc(UI.food.k)}"></div>
-    <div><label for="fp">Protein g</label><input id="fp" inputmode="decimal" value="${esc(UI.food.p)}"></div>
-    <button class="pri" aria-label="Add food">Add</button></div>
+  <form id="ff" class="card">
+    <label for="fm">What did you eat?</label>
+    <textarea id="fm" rows="2" placeholder="2 eggs on toast with butter and a latte">${esc(UI.food.t||"")}</textarea>
+    <div class="acts"><button class="pri" id="fe" ${UI.busy?"disabled":""}>${UI.busy?"Estimating…":aiKey()?"Estimate with Claude":"Estimate"}</button>${aiKey()?`<button type="button" id="fq">Quick estimate</button>`:""}</div>
+    ${UI.est?estView(UI.est):""}
     ${recent.length?`<div class="chips">${recent.map((f,i)=>`<button type="button" data-re="${i}">${esc(f.n)} · ${+f.k||0}</button>`).join("")}</div>`:`<p class="mut" style="margin:8px 0 0">Foods you add show up here for one-tap re-adding.</p>`}
     ${(d.foods||[]).length?`<ul class="list">${d.foods.map((f,i)=>`<li><span>${esc(f.n||"Food")} <span class="mut">${+f.k||0} kcal · ${+f.p||0} g</span></span><button type="button" class="ghost" data-del="${i}" aria-label="Remove">✕</button></li>`).join("")}</ul>`:""}
   </form>
@@ -354,8 +356,11 @@ function rToday(){
   $("next").onclick=()=>{if(UI.day<today()){UI.day=addDays(UI.day,1);render()}};
   $("dg").onclick=()=>{const dd=Object.assign({},dayOf(k),{gym:true});setDay(k,dd)};
   $("dr").onclick=()=>{const dd=Object.assign({},dayOf(k));delete dd.gym;setDay(k,dd)};
-  $("ff").onsubmit=e=>{e.preventDefault();addFood({n:$("fn").value.trim(),k:num($("fk").value)||0,p:num($("fp").value)||0})};
-  ["fn","fk","fp"].forEach((id,i)=>$(id).oninput=e=>{UI.food["nkp"[i]]=e.target.value;snap()});
+  $("ff").onsubmit=e=>{e.preventDefault();runEstimate(!!aiKey())};
+  const fq=$("fq");if(fq)fq.onclick=()=>runEstimate(false);
+  $("fm").oninput=e=>{UI.food.t=e.target.value;snap()};
+  const ea=$("ea");if(ea)ea.onclick=()=>{const t=UI.est;addFood({n:t.text.slice(0,80),k:Math.round(num($("ek").value)||0),p:Math.round(num($("ep").value)||0)})};
+  const ex=$("ex");if(ex)ex.onclick=()=>{UI.est=null;snap();render()};
   $("view").querySelectorAll("[data-re]").forEach(b=>b.onclick=()=>{const f=recent[+b.dataset.re];addFood({n:f.n,k:+f.k||0,p:+f.p||0},true)});
   $("view").querySelectorAll("[data-del]").forEach(b=>b.onclick=()=>{const dd=Object.assign({},dayOf(k));dd.foods=(dd.foods||[]).filter((_,i)=>i!==+b.dataset.del);setDay(k,dd)});
   $("view").querySelectorAll("[data-f]").forEach(inp=>inp.onchange=()=>{const dd=Object.assign({},dayOf(k));const v=num(inp.value);if(v===null)delete dd[inp.dataset.f];else dd[inp.dataset.f]=v;setDay(k,dd)});
@@ -364,7 +369,7 @@ function rToday(){
 function addFood(f,keep){
   if(!f.k&&!f.p)return;
   const k=UI.day,dd=Object.assign({},dayOf(k));dd.foods=(dd.foods||[]).concat([{n:f.n||"",k:f.k,p:f.p}]);
-  if(!keep)UI.food={n:"",k:"",p:""};
+  if(!keep){UI.food={t:""};UI.est=null}
   document.activeElement?.blur();setDay(k,dd);snap();
 }
 function setDay(k,dd){S.days[k]=dd;save();render()}
@@ -506,6 +511,7 @@ function rPlan(){
   <div class="card">Alternate two full-body workouts, ${t.sessions}× a week. Change exercises in Train › Edit exercises.
     ${["A","B"].map(pl=>`<h3 style="margin-top:12px">Workout ${pl} · about ${duration(plan()[pl],p.ss)} min</h3><ul class="list">${plan()[pl].map(e=>`<li><span>${esc(e.n)}</span><span class="mut">${e.s} × ${e.lo}–${e.hi}</span></li>`).join("")}</ul>`).join("")}
   </div>
+  <h2>Meal estimates</h2>${keySection()}
   <h2>Look</h2>${lookSection()}
   <h2>Your details</h2>
   <form id="pf" class="card">
@@ -533,12 +539,145 @@ function rPlan(){
     S.profile=Object.assign({},prof(),{hft:num($("ph").value)||5,hin:num($("pi").value)??0,weight:num($("pw").value)||76,age:num($("pa").value)||39,sex:$("px").value,waist:num($("pc").value)??"",steps:num($("ps").value)||6000,days:+$("pd").value,pace:$("pp").value,start:$("pt").value||today(),cycle:+$("pcy").value,ss:+$("pss").value});
     save();document.activeElement?.blur();toast("Saved. Targets updated.");render();window.scrollTo(0,0)};
   const r=$("radj");if(r)r.onclick=()=>setProf({adj:0});
-  bindLook();
+  bindLook();bindKey();
   $("bk").onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify(S));toast("Backup copied. Paste it into Notes.")}catch(e){toast("Couldn't copy on this device.")}};
   $("rs").onclick=()=>$("rsb").classList.toggle("hide");
   $("rsg").onclick=()=>{try{const o=JSON.parse($("rst").value);if(!o||typeof o!=="object"||!o.days)throw 0;S={profile:o.profile||null,days:o.days||{},workouts:o.workouts||{},plan:o.plan||null,dis:o.dis||{}};save();UI.draft=null;$("rst").value="";$("rst").blur();toast("Backup restored.");render()}catch(e){toast("That doesn't look like a backup from this app.")}};
 }
 
+
+
+// ---------- meal estimator (works offline) ----------
+// [aliases, kcal per 100 g/ml, protein g per 100 g/ml, usual serving g, named portions in g]
+const FOODS=[
+ ["egg white|egg whites",52,11,99,{piece:33}],["egg|eggs|boiled egg|fried egg|poached egg",143,12.6,50,{piece:50}],
+ ["omelette|omelet",154,11,150,{piece:150}],["scrambled eggs",150,10,150,{}],
+ ["wholemeal bread|brown bread|wholegrain bread|whole wheat bread|wholemeal toast|brown toast",247,13,36,{slice:36,piece:36}],
+ ["toast|bread|white bread|sourdough",265,9,35,{slice:35,piece:35}],["bagel",257,10,95,{piece:95}],["croissant",406,8,60,{piece:60}],
+ ["wrap|tortilla",310,8,60,{piece:60}],["pitta|pita",275,9,60,{piece:60}],["crumpet",190,6,55,{piece:55}],["pancake|pancakes",227,6,60,{piece:60}],
+ ["butter",717,0.9,10,{tsp:5,tbsp:14}],["peanut butter|almond butter",588,25,16,{tsp:5,tbsp:16}],["jam|marmalade",250,0.4,15,{tsp:7,tbsp:20}],
+ ["honey|maple syrup|syrup",304,0.3,21,{tsp:7,tbsp:21}],["olive oil|oil",884,0,10,{tsp:5,tbsp:14}],["mayo|mayonnaise",680,1,15,{tsp:5,tbsp:15}],
+ ["ketchup|bbq sauce|brown sauce",112,1.2,15,{tsp:5,tbsp:15}],["pesto",450,5,30,{tbsp:15}],["hummus|houmous",166,8,30,{tbsp:15}],
+ ["tomato sauce|pasta sauce|bolognese sauce",50,1.5,125,{}],
+ ["porridge",90,3.5,250,{bowl:250,cup:240}],["oats|oatmeal|rolled oats",379,13,40,{cup:80,bowl:50,tbsp:10}],["granola",470,10,50,{bowl:60,cup:110}],
+ ["cereal|cornflakes|bran flakes|weetabix",370,9,35,{bowl:40,cup:30,piece:19}],
+ ["skimmed milk|skim milk",35,3.4,200,{cup:240,glass:250,splash:30}],["whole milk|full fat milk",64,3.3,200,{cup:240,glass:250,splash:30}],
+ ["oat milk|almond milk|soy milk",40,1,200,{cup:240,glass:250,splash:30}],["milk|semi-skimmed milk|semi skimmed milk",47,3.5,200,{cup:240,glass:250,splash:30}],
+ ["latte|flat white",54,3.4,350,{cup:350}],["cappuccino",45,3,250,{cup:250}],["coffee|americano|espresso",2,0.3,250,{cup:250}],
+ ["tea",12,0.6,250,{cup:250}],["orange juice|juice|apple juice",45,0.7,250,{glass:250,cup:240}],["smoothie",60,1,300,{glass:300,cup:240}],
+ ["diet coke|coke zero|diet soda|pepsi max|sparkling water|water",0.3,0,330,{can:330,glass:250,bottle:500}],
+ ["coke|cola|soda|lemonade|fizzy drink",42,0,330,{can:330,glass:250,bottle:500}],["beer|lager|pint",43,0.5,568,{pint:568,can:440,bottle:330}],
+ ["wine|prosecco",83,0.1,175,{glass:175,bottle:750}],["hot chocolate",80,3.5,300,{cup:300}],
+ ["protein shake|whey|protein powder|protein",390,78,30,{scoop:30}],["protein bar",350,30,60,{bar:60,piece:60}],
+ ["greek yogurt|greek yoghurt",73,10,170,{pot:170,bowl:200,cup:245}],["skyr|quark",63,11,150,{pot:150}],["cottage cheese",98,11,100,{pot:300,tbsp:30}],
+ ["yogurt|yoghurt",61,3.5,150,{pot:125,bowl:200,cup:245}],
+ ["mozzarella",280,22,60,{ball:125}],["feta|halloumi",290,18,40,{slice:30}],["parmesan",431,38,10,{tbsp:5}],["cheese|cheddar",403,25,30,{slice:20,piece:30}],
+ ["chicken thigh|chicken thighs",209,26,120,{piece:90}],["chicken wings|wings",290,27,150,{piece:35}],
+ ["chicken breast|chicken|grilled chicken",165,31,150,{piece:150,fillet:150,breast:150}],
+ ["turkey mince",140,20,125,{}],["turkey",135,29,120,{slice:20}],["beef mince|mince|ground beef|minced beef",250,26,125,{}],
+ ["steak|beef",271,26,200,{piece:200}],["pork chop|pork",242,27,150,{piece:150}],["lamb",294,25,150,{}],
+ ["cheeseburger",280,15,220,{piece:220}],["burger|hamburger",270,15,200,{piece:200}],["kebab|doner",215,13,400,{piece:400}],
+ ["bacon|rasher|rashers",287,29,50,{rasher:28,slice:28,piece:28}],["sausage|sausages",294,14,50,{piece:50}],["ham",107,18,30,{slice:15,piece:15}],
+ ["salmon",208,22,140,{fillet:140,piece:140}],["tuna",116,26,110,{can:110,tin:110}],["cod|white fish|haddock|fish",105,23,140,{fillet:140,piece:140}],
+ ["prawns|shrimp",99,24,100,{}],["tofu",144,15,150,{block:280}],["fish and chips",230,10,450,{}],["fish fingers",220,13,28,{piece:28}],
+ ["baked beans|beans on toast",81,4.7,200,{can:415,tin:415}],["lentils|dal|dhal",116,9,180,{cup:200,bowl:250}],
+ ["chickpeas",164,9,160,{can:240,tin:240,cup:165}],["kidney beans|black beans|beans",127,8.7,160,{can:240,tin:240,cup:175}],
+ ["brown rice",123,2.7,180,{cup:195,bowl:250}],["rice|white rice|basmati|fried rice",130,2.7,180,{cup:160,bowl:250,plate:300}],
+ ["pasta|spaghetti|penne|macaroni",158,5.8,220,{cup:140,bowl:300,plate:300}],["noodles|ramen",138,4.5,200,{bowl:300,cup:160}],
+ ["couscous",112,3.8,180,{cup:175}],["quinoa",120,4.4,180,{cup:185}],
+ ["sweet potato",90,2,200,{piece:200}],["chips|fries|french fries",312,3.4,150,{}],["mash|mashed potato",110,2,200,{}],
+ ["potato|potatoes|jacket potato|baked potato|roast potatoes",93,2.5,200,{piece:200}],
+ ["pizza",266,11,330,{slice:110,piece:110}],["lasagne|lasagna",135,8,350,{piece:350}],["chilli con carne|chili|chilli",110,9,350,{bowl:350}],
+ ["curry|tikka masala|korma|chicken curry",140,10,350,{bowl:350}],["stir fry",120,8,350,{}],["burrito",190,9,350,{piece:350}],
+ ["sandwich|sub|baguette",233,12,150,{piece:150}],["sushi",150,6,240,{piece:30,roll:30}],["soup",45,2,300,{bowl:300,cup:240}],
+ ["salad|lettuce|leaves|rocket|spinach",17,1.3,80,{bowl:100,handful:30}],["broccoli",35,2.8,90,{cup:90}],
+ ["vegetables|veg|carrots|carrot|peppers|pepper|green beans|peas|mushrooms|tomato|tomatoes|onion|courgette|cucumber",35,2,100,{cup:120,handful:50,piece:100}],
+ ["avocado",160,2,80,{piece:150}],["banana",89,1.1,120,{piece:120}],["apple",52,0.3,180,{piece:180}],
+ ["orange|satsuma|clementine",47,0.9,130,{piece:130}],["berries|blueberries|strawberries|raspberries",45,0.8,100,{cup:150,handful:60,bowl:150}],
+ ["grapes",69,0.7,100,{cup:150,handful:60}],["dates",280,2.5,24,{piece:8}],["raisins|dried fruit",300,3,30,{handful:30,tbsp:10}],
+ ["nuts|almonds|cashews|peanuts|walnuts|pistachios",600,20,30,{handful:30,cup:140}],
+ ["dark chocolate|chocolate",540,6,40,{bar:45,square:10,piece:10}],["crisps|chips bag",530,6,30,{bag:30,packet:30}],
+ ["biscuit|biscuits|cookie|cookies",480,6,15,{piece:15}],["cake|brownie|muffin",400,5,80,{slice:80,piece:80}],
+ ["ice cream",207,3.5,100,{scoop:65,tub:500}],["rice cake|rice cakes",387,8,8,{piece:8}]
+].map(([a,k,p,s,u])=>({names:a.split("|"),k,p,s,u}));
+const NUMW={a:1,an:1,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,half:.5,quarter:.25,couple:2,few:3,some:1,single:1,double:2};
+const UNITS={g:1,gram:1,grams:1,gr:1,kg:1000,ml:1,l:1000,litre:1000,liter:1000,oz:28.35,ounce:28.35,ounces:28.35,lb:453.6,lbs:453.6};
+const UALIAS={cups:"cup",tablespoon:"tbsp",tablespoons:"tbsp",tbsps:"tbsp",teaspoon:"tsp",teaspoons:"tsp",tsps:"tsp",slices:"slice",pieces:"piece",scoops:"scoop",bowls:"bowl",bowlful:"bowl",plates:"plate",plateful:"plate",handfuls:"handful",cans:"can",tins:"tin",glasses:"glass",pints:"pint",bottles:"bottle",bars:"bar",fillets:"fillet",squares:"square",bags:"bag",packets:"packet",pots:"pot",breasts:"breast",portion:"serving",portions:"serving",servings:"serving",helping:"serving",helpings:"serving"};
+const SIZE={small:.7,little:.7,large:1.4,big:1.4,huge:1.8,giant:1.8,medium:1,regular:1};
+const FOOD_RE=FOODS.flatMap(f=>f.names.map(n=>({n,f}))).sort((a,b)=>b.n.length-a.n.length);
+function estimateMeal(text){
+  const chunks=String(text).toLowerCase().replace(/[()]/g," ").split(/,|;|\n|\+|&|\band\b|\bwith\b|\bplus\b|\bthen\b|\bon\b|\bover\b|\btopped\b|\bin\b(?!\s+(?:oil|sauce))/).map(s=>s.trim()).filter(Boolean);
+  return chunks.map(c=>{
+    let s=" "+c.replace(/(\d)\s*(g|kg|ml|oz|lb|lbs)\b/g,"$1 $2")+" ";
+    let hit=null;for(const x of FOOD_RE){const re=new RegExp("[^a-z]"+x.n.replace(/ /g,"\\s+")+"[^a-z]");if(re.test(s)){hit=x;break}}
+    if(!hit)return{name:c,unknown:true};
+    const f=hit.f,before=s.split(new RegExp("[^a-z]"+hit.n.replace(/ /g,"\\s+")+"[^a-z]"))[0];
+    let qty=null,m;
+    if(m=before.match(/(\d+)\s*\/\s*(\d+)/))qty=m[1]/m[2];
+    else if(m=before.match(/(\d+(?:\.\d+)?)/))qty=+m[1];
+    else{for(const w of before.split(/\s+/))if(w in NUMW){qty=(qty||1)*NUMW[w]}}
+    let unit=null;for(let w of before.split(/[^a-z]+/)){w=UALIAS[w]||w;if(w in UNITS||w in f.u||/^(cup|tbsp|tsp|slice|piece|scoop|bowl|plate|handful|can|tin|glass|pint|bottle|bar|fillet|square|bag|packet|pot|serving|splash|rasher|breast)$/.test(w)){unit=w}}
+    let size=1;for(const w of before.split(/[^a-z]+/))if(w in SIZE)size=SIZE[w];
+    let g;
+    if(unit&&unit in UNITS)g=(qty??1)*UNITS[unit];
+    else if(unit&&f.u[unit])g=(qty??1)*f.u[unit];
+    else if(unit==="serving"||!unit)g=(qty??1)*(qty!=null&&!unit&&f.u.piece?f.u.piece:f.s);
+    else g=(qty??1)*({tbsp:15,tsp:5,cup:200,bowl:300,plate:350,handful:30,glass:250,can:330,pint:568,splash:30,slice:30,piece:f.s}[unit]||f.s);
+    g*=size;
+    return{name:c,food:hit.n,g:Math.round(g),kcal:Math.round(g*f.k/100),protein:Math.round(g*f.p/100*10)/10};
+  });
+}
+
+const aiKey=()=>{try{return localStorage.getItem("recomp-key")||""}catch(e){return""}};
+const MEAL_SCHEMA={type:"object",properties:{items:{type:"array",items:{type:"object",properties:{name:{type:"string"},grams:{type:"number"},kcal:{type:"number"},protein:{type:"number"}},required:["name","grams","kcal","protein"],additionalProperties:false}}},required:["items"],additionalProperties:false};
+async function claudeEstimate(text){
+  const {default:Anthropic}=await import("https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.15.0/+esm");
+  const client=new Anthropic({apiKey:aiKey(),dangerouslyAllowBrowser:true});
+  try{
+    const r=await client.messages.create({
+      model:"claude-opus-5-5",max_tokens:4000,
+      output_config:{effort:"low",format:{type:"json_schema",schema:MEAL_SCHEMA}},
+      system:"You estimate nutrition for meals logged in a personal fitness app used in the UK. Split the meal into its separate foods and drinks. For each, give the portion in grams as eaten (use typical UK portion sizes when none is stated), calories and protein in grams. Be realistic rather than optimistic, and include cooking oil, sauces and toppings that are mentioned. Use the meal's own wording for the names.",
+      messages:[{role:"user",content:text}]
+    });
+    if(r.stop_reason==="refusal")throw new Error("refusal");
+    const b=r.content.find(x=>x.type==="text");
+    return JSON.parse(b.text).items.map(i=>({name:i.name,g:Math.round(i.grams),kcal:Math.round(i.kcal),protein:Math.round(i.protein*10)/10}));
+  }catch(e){
+    if(e instanceof Anthropic.AuthenticationError)e.bad=1;
+    throw e;
+  }
+}
+async function runEstimate(ai){
+  const text=($("fm").value||"").trim();if(!text){toast("Describe what you ate first.");return}
+  UI.food.t=text;let items,src="Quick estimate from typical portions";
+  if(ai){UI.busy=1;render();
+    try{items=await claudeEstimate(text);src="Estimated by Claude"}
+    catch(e){toast(e.bad?"Your Anthropic API key was rejected. Check it in Plan.":"Couldn't reach Claude, so this is the quick estimate.")}
+    UI.busy=0}
+  if(!items)items=estimateMeal(text);
+  const ok=items.filter(i=>!i.unknown);
+  UI.est={text,items,src,kcal:ok.reduce((a,i)=>a+i.kcal,0),protein:Math.round(ok.reduce((a,i)=>a+i.protein,0))};
+  document.activeElement?.blur();snap();render();
+}
+function estView(E){
+  const unk=E.items.filter(i=>i.unknown);
+  return`<div class="est"><ul class="list">${E.items.map(i=>i.unknown?`<li><span>${esc(i.name)}</span><span class="mut">not recognised</span></li>`:`<li><span>${esc(i.name)} <span class="mut">${i.g} g</span></span><span>${i.kcal} kcal · ${i.protein} g</span></li>`).join("")}</ul>
+    <p class="mut" style="margin:6px 0 8px">${esc(E.src)}.${unk.length?` Add what's missing to the totals${aiKey()?"":", or add an API key in Plan so Claude can estimate anything"}.`:" Adjust the totals if your portion was different."}</p>
+    <div class="g3b"><div><label for="ek">kcal</label><input id="ek" inputmode="numeric" value="${E.kcal}"></div><div><label for="ep">Protein g</label><input id="ep" inputmode="decimal" value="${E.protein}"></div>
+    <button type="button" class="pri" id="ea">Add</button><button type="button" class="ghost" id="ex" aria-label="Discard estimate">✕</button></div></div>`;
+}
+function keySection(){
+  const k=aiKey();
+  return`<div class="card"><p style="margin:0 0 10px">The built-in estimator knows about 150 common foods. Add your own Anthropic API key and <b>Estimate</b> asks Claude instead, so any meal, restaurant dish or brand works. Each estimate costs roughly 1–2p, billed to your Anthropic account. The key is stored only on this phone.</p>
+    ${k?`<p class="mut" style="margin:0 0 10px">Key saved (ending ${esc(k.slice(-4))}).</p><button type="button" id="kr">Remove key</button>`:
+    `<label for="ak">Anthropic API key</label><input id="ak" type="password" autocomplete="off" placeholder="sk-ant-…"><button type="button" class="pri" id="ks" style="width:100%;margin-top:8px">Save key</button>
+    <p class="mut" style="margin:8px 0 0">Get one at console.anthropic.com under API keys.</p>`}</div>`;
+}
+function bindKey(){
+  const s=$("ks");if(s)s.onclick=()=>{const v=$("ak").value.trim();if(!/^sk-ant-/.test(v)){toast("That doesn't look like an Anthropic API key.");return}try{localStorage.setItem("recomp-key",v)}catch(e){}$("ak").value="";$("ak").blur();toast("Key saved. Meals are now estimated by Claude.");render()};
+  const r=$("kr");if(r)r.onclick=()=>{try{localStorage.removeItem("recomp-key")}catch(e){}render()};
+}
 
 // ---------- progress photos (stored on this phone in IndexedDB) ----------
 let PH=[],phPose="front",phSel=null;
@@ -612,7 +751,7 @@ document.addEventListener("focusout",()=>setTimeout(()=>{if(pendingRender)render
 const ro=new ResizeObserver(()=>{if(UI.tab==="progress")drawChart()});ro.observe(document.body);
 function snap(){try{sessionStorage.setItem("recomp-ui",JSON.stringify(UI));localStorage.setItem("recomp-draft",JSON.stringify(UI.draft))}catch(e){}}
 let saved={};try{saved=JSON.parse(sessionStorage.getItem("recomp-ui")||"{}")}catch(e){}
-if(saved&&saved.tab)UI=Object.assign(UI,saved);
+if(saved&&saved.tab)UI=Object.assign(UI,saved,{busy:0});if(!UI.food||typeof UI.food!=="object")UI.food={t:""};
 // keep the in-progress workout across app restarts
 try{const d=JSON.parse(localStorage.getItem("recomp-draft")||"null");if(d&&!UI.draft)UI.draft=d}catch(e){}
 if(navigator.storage?.persist)navigator.storage.persist().catch(()=>{});
